@@ -1,0 +1,116 @@
+name: typescript-ci
+
+on:
+  pull_request:
+    paths:
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - 'package.json'
+      - 'bun.lock'
+      - 'bun.lockb'
+      - 'pnpm-lock.yaml'
+      - 'yarn.lock'
+      - 'package-lock.json'
+      - 'tsconfig*.json'
+      - '.github/workflows/typescript-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect package manager
+        id: package-manager
+        shell: bash
+        run: |
+          if [ ! -f package.json ]; then
+            echo "has_package=false" >> "$GITHUB_OUTPUT"
+            echo "name=none" >> "$GITHUB_OUTPUT"
+          elif [ -f bun.lock ] || [ -f bun.lockb ]; then
+            echo "has_package=true" >> "$GITHUB_OUTPUT"
+            echo "name=bun" >> "$GITHUB_OUTPUT"
+          elif [ -f pnpm-lock.yaml ]; then
+            echo "has_package=true" >> "$GITHUB_OUTPUT"
+            echo "name=pnpm" >> "$GITHUB_OUTPUT"
+          elif [ -f yarn.lock ]; then
+            echo "has_package=true" >> "$GITHUB_OUTPUT"
+            echo "name=yarn" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_package=true" >> "$GITHUB_OUTPUT"
+            echo "name=npm" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.package-manager.outputs.has_package == 'true' && steps.package-manager.outputs.name == 'bun'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.package-manager.outputs.has_package == 'true' && steps.package-manager.outputs.name == 'pnpm'
+        with:
+          version: latest
+
+      - uses: actions/setup-node@v4
+        if: steps.package-manager.outputs.has_package == 'true' && steps.package-manager.outputs.name != 'bun'
+        with:
+          node-version: 22
+
+      - name: Enable Corepack
+        if: steps.package-manager.outputs.has_package == 'true' && steps.package-manager.outputs.name == 'yarn'
+        run: corepack enable
+
+      - name: Install dependencies
+        if: steps.package-manager.outputs.has_package == 'true'
+        shell: bash
+        run: |
+          case "${{ steps.package-manager.outputs.name }}" in
+            bun) bun install --frozen-lockfile ;;
+            pnpm) pnpm install --frozen-lockfile ;;
+            yarn) yarn install --frozen-lockfile ;;
+            npm)
+              if [ -f package-lock.json ]; then
+                npm ci
+              else
+                npm install
+              fi
+              ;;
+          esac
+
+      - name: Typecheck when script exists
+        if: steps.package-manager.outputs.has_package == 'true'
+        shell: bash
+        run: |
+          if node -e "const scripts=require('./package.json').scripts||{}; process.exit(scripts.typecheck ? 0 : 1)"; then
+            case "${{ steps.package-manager.outputs.name }}" in
+              bun) bun run typecheck ;;
+              pnpm) pnpm run typecheck ;;
+              yarn) yarn typecheck ;;
+              npm) npm run typecheck ;;
+            esac
+          else
+            echo "No typecheck script found; skipping."
+          fi
+
+      - name: Test when script exists
+        if: steps.package-manager.outputs.has_package == 'true'
+        shell: bash
+        run: |
+          if node -e "const scripts=require('./package.json').scripts||{}; process.exit(scripts.test ? 0 : 1)"; then
+            case "${{ steps.package-manager.outputs.name }}" in
+              bun) bun run test ;;
+              pnpm) pnpm run test ;;
+              yarn) yarn test ;;
+              npm) npm test ;;
+            esac
+          else
+            echo "No test script found; skipping."
+          fi
+
+      - name: Skip when package manifest is absent
+        if: steps.package-manager.outputs.has_package != 'true'
+        run: echo "No package.json found; skipping TypeScript CI."

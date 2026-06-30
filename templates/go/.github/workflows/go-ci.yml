@@ -1,0 +1,57 @@
+name: go-ci
+
+on:
+  pull_request:
+    paths:
+      - '**/*.go'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/go-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect Go module
+        id: go-module
+        shell: bash
+        run: |
+          if [ -f go.mod ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-go@v5
+        if: steps.go-module.outputs.present == 'true'
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check formatting
+        if: steps.go-module.outputs.present == 'true'
+        shell: bash
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        if: steps.go-module.outputs.present == 'true'
+        run: go vet ./...
+
+      - name: Test
+        if: steps.go-module.outputs.present == 'true'
+        run: go test ./...
+
+      - name: Skip when Go module is absent
+        if: steps.go-module.outputs.present != 'true'
+        run: echo "No go.mod found; skipping Go CI."

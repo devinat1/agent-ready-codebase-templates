@@ -1,0 +1,48 @@
+name: validate-template
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate required files
+        shell: bash
+        run: |
+          required_paths=(
+            "README.md"
+            "LICENSE"
+            "prompts/apply-agent-ready-overlays.md"
+            "templates/general/AGENTS.md"
+            "templates/general/CLAUDE.md"
+            "templates/general/.agents/skills/clarify/SKILL.md"
+            "templates/general/.agents/skills/safeguard/SKILL.md"
+            "templates/general/.agents/skills/pre-pr-review/SKILL.md"
+            "templates/general/.agents/skills/thermo-nuclear-code-quality-review/SKILL.md"
+            "templates/typescript/docs/agents/languages/typescript.md"
+            "templates/typescript/.github/workflows/typescript-ci.yml"
+            "templates/go/docs/agents/languages/go.md"
+            "templates/go/.github/workflows/go-ci.yml"
+          )
+
+          for path in "${required_paths[@]}"; do
+            test -f "$path" || {
+              echo "Missing required file: $path"
+              exit 1
+            }
+          done
+
+      - name: Validate workflow YAML
+        shell: bash
+        run: |
+          ruby -rfind -e 'require "yaml"; Find.find(".") { |f| next unless f.match?(/\.(ya?ml)$/); YAML.load_file(f); puts "ok #{f}" }'

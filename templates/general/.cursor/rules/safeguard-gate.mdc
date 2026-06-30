@@ -1,0 +1,21 @@
+---
+description: Mandatory safeguard gate before non-trivial implementation
+alwaysApply: true
+---
+
+# Safeguard Gate
+
+Before any non-trivial feature, build, or refactor, read and follow
+[`.agents/skills/safeguard/SKILL.md`](../../.agents/skills/safeguard/SKILL.md)
+as your first action.
+
+Do not write code, scaffold, edit files, or produce implementation plans until
+`safeguard` completes with a Build Brief or the user opts out.
+
+Skip `safeguard` when the user says to skip it, already provided a detailed
+plan or issue, or is addressing bounded review comments.
+
+Use `clarify` for vague ideas and discovery requests.
+
+For clear bug fixes, diagnose directly unless the fix becomes broad,
+architectural, or unclear in scope.
